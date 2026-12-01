@@ -1,0 +1,19 @@
+{
+    "name": "folio-orm-docs",
+    "private": true,
+    "type": "module",
+    "description": "The folio-orm documentation site: VitePress guides and a TypeDoc API reference built from src/.",
+    "scripts": {
+        "api": "typedoc",
+        "dev": "npm run api && vitepress dev",
+        "build": "npm run api && vitepress build",
+        "preview": "vitepress preview"
+    },
+    "devDependencies": {
+        "typedoc": "0.28.20",
+        "typedoc-plugin-markdown": "4.14.1",
+        "typedoc-vitepress-theme": "1.1.4",
+        "typescript": "~5.9.3",
+        "vitepress": "1.6.4"
+    }
+}

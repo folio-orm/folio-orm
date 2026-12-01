@@ -1,0 +1,20 @@
+{
+    "$schema": "https://typedoc.org/schema.json",
+    "entryPoints": ["../src/index.ts"],
+    "tsconfig": "./tsconfig.typedoc.json",
+    "plugin": ["typedoc-plugin-markdown", "typedoc-vitepress-theme"],
+    "out": "./api",
+    "docsRoot": "./",
+    "readme": "none",
+    "name": "folio-orm",
+    "excludePrivate": true,
+    "excludeInternal": true,
+    "hidePageHeader": true,
+    "hideBreadcrumbs": true,
+    "sort": ["kind", "alphabetical"],
+    "validation": {
+        "notExported": false,
+        "invalidLink": true,
+        "notDocumented": false
+    }
+}

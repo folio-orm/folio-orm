@@ -1,0 +1,19 @@
+import type { Schema } from "folio-orm";
+
+/**
+ * Run the migration.
+ *
+ * Runs once, with `folio migrate`: change the tables with schema.create(), schema.table() or schema.drop().
+ */
+export async function up(schema: Schema) {
+    //
+}
+
+/**
+ * Reverse the migration.
+ *
+ * Undoes up() when the migration is rolled back (`folio migrate:rollback`), so the tables are as they were before.
+ */
+export async function down(schema: Schema) {
+    //
+}

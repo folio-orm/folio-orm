@@ -1,0 +1,24 @@
+import type { Schema } from "folio-orm";
+
+/**
+ * Run the migration.
+ *
+ * Creates the {{ table }} table. Runs once, with `folio migrate`; columns are NOT NULL unless you add .nullable().
+ */
+export async function up(schema: Schema) {
+    await schema.create("{{ table }}", (table) => {
+        table.id();
+        // table.string("name");
+        // table.foreignId("user_id").constrained().cascadeOnDelete();
+        table.timestamps();
+    });
+}
+
+/**
+ * Reverse the migration.
+ *
+ * Undoes up() when the migration is rolled back (`folio migrate:rollback`): drops the {{ table }} table.
+ */
+export async function down(schema: Schema) {
+    await schema.dropIfExists("{{ table }}");
+}

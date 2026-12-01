@@ -1,0 +1,8 @@
+import { Model, column } from "folio-orm";
+
+export class {{ class }} extends Model.define("{{ table }}", {
+    id: column.id(),
+    ...column.timestamps()
+}) {
+    //
+}

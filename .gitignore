@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+docs/api/
+docs/.vitepress/dist/
+docs/.vitepress/cache/
+tests/.migrations/
+bench/
+reference/
+review/

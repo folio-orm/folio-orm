@@ -1,0 +1,99 @@
+{
+    "name": "folio-orm",
+    "version": "0.0.1",
+    "private": true,
+    "type": "module",
+    "description": "Active Record models for TypeScript on Postgres, MySQL, SQL Server and SQLite.",
+    "homepage": "https://folio-orm.github.io/folio-orm/",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/folio-orm/folio-orm.git"
+    },
+    "bugs": {
+        "url": "https://github.com/folio-orm/folio-orm/issues"
+    },
+    "license": "MIT",
+    "engines": {
+        "node": ">=22.13"
+    },
+    "files": [
+        "dist",
+        "src",
+        "README.md"
+    ],
+    "main": "./dist/index.js",
+    "bin": {
+        "folio": "./dist/migrations/bin.js"
+    },
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "folio-orm-source": "./src/index.ts",
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        }
+    },
+    "imports": {
+        "#src/*": {
+            "folio-orm-source": "./src/*.ts",
+            "types": "./dist/*.d.ts",
+            "default": "./dist/*.js"
+        },
+        "#tests/*": "./tests/*.ts"
+    },
+    "scripts": {
+        "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && node -e \"require('node:fs').chmodSync('dist/migrations/bin.js', 0o755)\"",
+        "prepare": "npm run build",
+        "typecheck": "tsc --noEmit -p .",
+        "lint": "eslint .",
+        "format": "prettier --write .",
+        "test": "vitest run",
+        "test:pg": "DB=postgres vitest run",
+        "test:mysql": "DB=mysql vitest run",
+        "test:mssql": "DB=mssql vitest run",
+        "test:sqlite": "DB=sqlite vitest run",
+        "test:all": "DB=postgres vitest run && DB=mysql vitest run && DB=mssql vitest run && DB=sqlite vitest run",
+        "test:generated": "vitest run tests/application/generated.test.ts tests/application/generated-writes.test.ts tests/application/generated-relations.test.ts",
+        "test:coverage": "vitest run --coverage",
+        "coverage:merge": "node scripts/coverage-merge.ts",
+        "sql:review": "node scripts/sql-review/run.ts"
+    },
+    "dependencies": {
+        "kysely": "^0.29.9"
+    },
+    "peerDependencies": {
+        "mysql2": ">=3.9.0",
+        "pg": ">=8.11.0",
+        "tarn": ">=3.0.0",
+        "tedious": ">=18.0.0"
+    },
+    "peerDependenciesMeta": {
+        "mysql2": {
+            "optional": true
+        },
+        "pg": {
+            "optional": true
+        },
+        "tarn": {
+            "optional": true
+        },
+        "tedious": {
+            "optional": true
+        }
+    },
+    "devDependencies": {
+        "@eslint/js": "^9.39.5",
+        "@types/node": "^24.19.4",
+        "@types/pg": "^8.23.1",
+        "@vitest/coverage-v8": "^5.1.2",
+        "eslint": "^9.39.5",
+        "mysql2": "^3.24.6",
+        "pg": "^8.23.1",
+        "prettier": "^3.10.1",
+        "tarn": "^3.1.2",
+        "tedious": "^20.4.3",
+        "typescript": "~5.9",
+        "typescript-eslint": "^8.74.0",
+        "vitest": "^5.1.2"
+    }
+}

@@ -1,0 +1,25 @@
+import type { Schema } from "folio-orm";
+
+/**
+ * Run the migration.
+ *
+ * Changes the {{ table }} table: add, change, rename or drop columns and indexes, in the order written. Runs once,
+ * with `folio migrate`.
+ */
+export async function up(schema: Schema) {
+    await schema.table("{{ table }}", (table) => {
+        // table.string("nickname").nullable();
+    });
+}
+
+/**
+ * Reverse the migration.
+ *
+ * Undoes up() when the migration is rolled back (`folio migrate:rollback`): drop what up() added, and put back what
+ * it removed.
+ */
+export async function down(schema: Schema) {
+    await schema.table("{{ table }}", (table) => {
+        // table.dropColumn("nickname");
+    });
+}

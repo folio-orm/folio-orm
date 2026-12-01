@@ -1,0 +1,23 @@
+{
+    "compilerOptions": {
+        "target": "ES2023",
+        "module": "NodeNext",
+        "moduleResolution": "NodeNext",
+        "customConditions": ["folio-orm-source"],
+        "lib": ["ES2023"],
+        "types": ["node"],
+        "strict": true,
+        "noUncheckedIndexedAccess": true,
+        "noImplicitOverride": true,
+        "exactOptionalPropertyTypes": false,
+        "isolatedModules": true,
+        "verbatimModuleSyntax": true,
+        "erasableSyntaxOnly": true,
+        "allowImportingTsExtensions": true,
+        "moduleDetection": "force",
+        "skipLibCheck": true,
+        "noEmit": true
+    },
+    "include": ["src", "tests", "scripts", "vitest.config.ts"],
+    "exclude": ["tests/.migrations"]
+}

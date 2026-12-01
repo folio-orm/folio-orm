@@ -1,0 +1,159 @@
+# Typecheck, lint and format-check the package, and run the tests on each database (Postgres, MySQL, SQL Server and
+# SQLite), on every push to main and every pull request. After the suite, each database runs the generated tests again
+# with a seed of its own (the run's id), so every run tries query combinations no earlier run did. A failure prints its
+# seed and case: FOLIO_FUZZ_SEED=<seed> npx vitest run tests/application -t "case <n>$" reruns it.
+name: Tests
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: tests-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    checks:
+        name: Typecheck, lint and format
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
+            - run: npm ci
+            - run: npm run typecheck
+            - run: npm run lint
+            - run: npx prettier --check .
+
+    sqlite:
+        name: SQLite (Node ${{ matrix.node }})
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                node: [22, 24]
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: ${{ matrix.node }}
+                  cache: npm
+            - run: npm ci
+            - run: npm test
+              env:
+                  DB: sqlite
+            - name: Generated tests with this run's seed
+              run: npm run test:generated
+              env:
+                  DB: sqlite
+                  FOLIO_FUZZ_SEED: ${{ github.run_id }}
+
+    postgres:
+        name: Postgres
+        runs-on: ubuntu-latest
+        services:
+            postgres:
+                image: postgres:17
+                env:
+                    POSTGRES_PASSWORD: postgres
+                    POSTGRES_DB: folio_orm_test
+                    # text sorts by ICU's root collation, the same on every operating system: Linux's en_US.utf8
+                    # ignores punctuation (emma85@ before emma8@), while the tests' checker, macOS, MySQL and SQL
+                    # Server put @ before the digits
+                    POSTGRES_INITDB_ARGS: "--locale-provider=icu --icu-locale=und"
+                ports: ["5432:5432"]
+                options: >-
+                    --health-cmd "pg_isready -U postgres"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 20
+        env:
+            DB: postgres
+            PGHOST: localhost
+            PGUSER: postgres
+            PGPASSWORD: postgres
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
+            - run: npm ci
+            - run: npm test
+            - name: Generated tests with this run's seed
+              run: npm run test:generated
+              env:
+                  FOLIO_FUZZ_SEED: ${{ github.run_id }}
+
+    mysql:
+        name: MySQL
+        runs-on: ubuntu-latest
+        services:
+            mysql:
+                image: mysql:8.0
+                env:
+                    MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+                    MYSQL_DATABASE: folio_orm_test
+                ports: ["3306:3306"]
+                options: >-
+                    --health-cmd "mysqladmin ping -h 127.0.0.1"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 30
+        env:
+            DB: mysql
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
+            - run: npm ci
+            - run: npm test
+            - name: Generated tests with this run's seed
+              run: npm run test:generated
+              env:
+                  FOLIO_FUZZ_SEED: ${{ github.run_id }}
+
+    mssql:
+        name: SQL Server
+        runs-on: ubuntu-latest
+        services:
+            mssql:
+                image: mcr.microsoft.com/mssql/server:2022-latest
+                env:
+                    ACCEPT_EULA: "Y"
+                    MSSQL_PID: Developer
+                    # a throwaway password for the test container, the same one the README's local setup uses
+                    MSSQL_SA_PASSWORD: Folio-test-Passw0rd
+                ports: ["1433:1433"]
+                options: >-
+                    --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P Folio-test-Passw0rd -C -Q 'select 1'"
+                    --health-interval 10s
+                    --health-timeout 5s
+                    --health-retries 30
+                    --health-start-period 20s
+        env:
+            DB: mssql
+            MSSQL_PASSWORD: Folio-test-Passw0rd
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 24
+                  cache: npm
+            - name: Create the test database
+              run: docker exec ${{ job.services.mssql.id }} /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_PASSWORD" -C -Q "create database folio_orm_test"
+            - run: npm ci
+            - run: npm test
+            - name: Generated tests with this run's seed
+              run: npm run test:generated
+              env:
+                  FOLIO_FUZZ_SEED: ${{ github.run_id }}
