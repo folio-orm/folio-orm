@@ -66,7 +66,9 @@ export class Column<R = unknown> {
     }
 
     /**
-     * The value new models start with; an insert may leave the column out.
+     * The value new models start with; an insert may leave the column out. Each model gets a copy of its own of a
+     * list, an object, a Date or binary data. An object of a class of your own is given to every model as it is, so use
+     * one that never changes.
      */
     default(value: unknown): Column<R> {
         return this.#with({ hasDefault: true, defaultValue: value });

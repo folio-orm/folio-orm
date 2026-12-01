@@ -4,6 +4,7 @@ import type { Grammar } from "#src/database/grammar";
 import { hasListeners } from "#src/orm/concerns/events";
 import { compileJoinable, isUniqueViolation, rowsPerInsert, type AnyBuilder } from "#src/orm/builder";
 import { Collection } from "#src/orm/collection";
+import { copyValues } from "#src/orm/copy";
 import type { Pivot } from "#src/orm/relations/pivot";
 import { morphAliasFor } from "#src/orm/relations/morph";
 import { joiningTable, plural, snakeCase } from "#src/orm/relations/naming";
@@ -383,7 +384,7 @@ export class BelongsToMany<R extends AnyModelClass = AnyModelClass> extends Rela
      * A pivot model for a link, with the withPivotValue() values the link holds (an attribute given wins).
      */
     newPivot(parent: AnyModel | null, attributes: Record_, exists = false): AnyModel {
-        return this.pivotClass.fromRawAttributes(parent, { ...this.#pivotValues, ...attributes }, this.table, exists, {
+        return this.pivotClass.fromRawAttributes(parent, { ...copyValues(this.#pivotValues), ...attributes }, this.table, exists, {
             foreignKey: this.foreignPivotKey,
             relatedKey: this.relatedPivotKey,
             timestamps: this.#timestamps,
@@ -630,7 +631,9 @@ export class BelongsToMany<R extends AnyModelClass = AnyModelClass> extends Rela
             if (this.#timestamps.created && !(this.#timestamps.created in attributes)) row[this.#timestamps.created] = now;
             if (this.#timestamps.updated && !(this.#timestamps.updated in attributes)) row[this.#timestamps.updated] = now;
         }
-        return { ...row, ...attributes };
+
+        // copies, so the links share no value with each other, the relation or the caller
+        return copyValues({ ...row, ...attributes });
     }
 
     /**
@@ -794,7 +797,7 @@ export class BelongsToMany<R extends AnyModelClass = AnyModelClass> extends Rela
             count = 0;
 
             if (pivot) {
-                pivot.fill(attributes);
+                pivot.fill(copyValues(attributes));
 
                 if (pivot.isDirty()) {
                     if (updated && !(updated in attributes)) {

@@ -1,6 +1,7 @@
 import { sql, type SqlBool } from "kysely";
 import type { Builder, Operator, AnyBuilder } from "#src/orm/builder";
 import { Collection } from "#src/orm/collection";
+import { copyValues } from "#src/orm/copy";
 import type { Model } from "#src/orm/model";
 import { enforceMorphMap, getMorphedModel, mappedAlias, morphMap, ownMorphName, rememberModel, requireMorphMap } from "#src/orm/relations/morph";
 import type { AnyModelClass, QueryOf } from "#src/orm/relations/types";
@@ -218,7 +219,7 @@ export abstract class Relation<R extends AnyModelClass = AnyModelClass> {
         }
 
         if (this.defaultValue !== true) {
-            model.forceFill(this.defaultValue);
+            model.forceFill(copyValues(this.defaultValue));
         }
 
         return model;

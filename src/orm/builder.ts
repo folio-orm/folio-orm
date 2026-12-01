@@ -21,6 +21,7 @@ import { AbstractPaginator, Cursor, CursorPaginator, LengthAwarePaginator, Pagin
 import type { Model } from "#src/orm/model";
 import type { InstanceOf, ListOf, ModelClass, PlainMode, PlainRow, QueryOf, RelationClosure, ResultOf, WithMap } from "#src/orm/relations/types";
 import { resolveCast, type CastDefinition } from "#src/orm/casts/casts";
+import { copyValues } from "#src/orm/copy";
 
 /*
  * The query builder: a model's query, built by chaining calls. It is mutable — each call changes the builder and
@@ -453,10 +454,10 @@ export class Builder<C extends ModelClass = ModelClass> {
     }
 
     /**
-     * The attributes models created through this query get.
+     * The attributes models created through this query get, as copies, so each model has values of its own.
      */
     getPendingAttributes(): Record<string, unknown> {
-        return { ...this.#pendingAttributes };
+        return copyValues(this.#pendingAttributes);
     }
 
     /**
@@ -3118,9 +3119,10 @@ export class Builder<C extends ModelClass = ModelClass> {
     #newModel(attributes: Row, force: boolean): InstanceOf<C> {
         const Model = this.model as ModelStatic;
         const model = new Model();
+        const pending = this.getPendingAttributes();
 
         // set first, the relation's columns lead the insert; set again last, they win over the attributes given
-        model.forceFill?.(this.#pendingAttributes);
+        model.forceFill?.(pending);
 
         if (force) {
             model.forceFill(attributes);
@@ -3128,7 +3130,7 @@ export class Builder<C extends ModelClass = ModelClass> {
             model.fill(attributes);
         }
 
-        model.forceFill?.(this.#pendingAttributes);
+        model.forceFill?.(pending);
 
         if (this.#connectionName) {
             model.setConnection(this.#connectionName);
@@ -3244,7 +3246,7 @@ export class Builder<C extends ModelClass = ModelClass> {
             // another call made the row first: this one's values still go on it
             if (!model.wasRecentlyCreated) {
                 model.fill(values);
-                model.forceFill?.(this.#pendingAttributes);
+                model.forceFill?.(this.getPendingAttributes());
                 await model.save();
             }
 
@@ -3253,7 +3255,7 @@ export class Builder<C extends ModelClass = ModelClass> {
 
         // as on a new model, the relation's own attributes come last
         found.fill(values);
-        found.forceFill?.(this.#pendingAttributes);
+        found.forceFill?.(this.getPendingAttributes());
         await found.save();
 
         return found;

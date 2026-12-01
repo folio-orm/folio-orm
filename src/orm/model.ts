@@ -1,6 +1,6 @@
 import { CompiledQuery, sql, type Expression, type SqlBool } from "kysely";
 import { connection as getConnection } from "#src/database/connection";
-import { databaseText, finerThanMilliseconds, PreciseDate } from "#src/database/precise-date";
+import { finerThanMilliseconds, PreciseDate } from "#src/database/precise-date";
 import {
     Builder,
     insertReadingBack,
@@ -49,6 +49,7 @@ import {
 } from "#src/orm/concerns/events";
 import { addGlobalScope, clearGlobalScopes, globalScopesOf, hasGlobalScope, type Scope, type ScopeClosure } from "#src/orm/concerns/scopes";
 import { uuidv7 } from "#src/orm/concerns/unique-ids";
+import { copyDate, copyValue, copyValues } from "#src/orm/copy";
 import type { Many } from "#src/orm/factories/factory";
 import { BelongsTo } from "#src/orm/relations/belongs-to";
 import { BelongsToMany, MorphToMany } from "#src/orm/relations/belongs-to-many";
@@ -279,7 +280,7 @@ export class Model {
         if (hydrating) return;
         const defaults = Class.attributes as Row;
         if (defaults && Object.keys(defaults).length) {
-            this.#assignRaw(defaults);
+            this.#assignRaw(copyValues(defaults));
             this.#mutated ??= new Map();
             for (const key of Object.keys(defaults)) this.#mutated.set(key, (this as Row)[key]);
         }
@@ -3819,43 +3820,6 @@ function restoreOriginal(original: unknown): unknown {
     }
 
     return original;
-}
-
-/**
- * A Date as a new Date with the same time (the database's own text kept for one read finer than a millisecond, and
- * SQL Server's time past the millisecond, which its driver puts on the Date), so changing what's given back changes
- * nothing kept; any other value as it is.
- */
-function copyDate(value: unknown): unknown {
-    if (!(value instanceof Date)) {
-        return value;
-    }
-
-    const text = databaseText(value);
-    const copy = text === null ? new Date(value.getTime()) : new PreciseDate(value.getTime(), text);
-    const nanos = (value as Date & { nanosecondsDelta?: number }).nanosecondsDelta;
-
-    if (nanos !== undefined) {
-        (copy as Date & { nanosecondsDelta?: number }).nanosecondsDelta = nanos;
-    }
-
-    return copy;
-}
-
-/**
- * A copy of an attribute's value that shares no object with it: a Date copied, a plain object or array (a JSON
- * attribute) copied deeply. Other objects, like a cast's value object, are given as they are.
- */
-function copyValue(value: unknown): unknown {
-    if (value instanceof Date) {
-        return copyDate(value);
-    }
-
-    if (Array.isArray(value) || (value !== null && typeof value === "object" && [Object.prototype, null].includes(Object.getPrototypeOf(value)))) {
-        return structuredClone(value);
-    }
-
-    return value;
 }
 
 /**
