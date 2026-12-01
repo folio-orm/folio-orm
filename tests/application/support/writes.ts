@@ -35,6 +35,7 @@ import {
 import {
     applyTerms,
     generateTerms,
+    inline,
     printer,
     TABLES,
     truthOf,
@@ -1050,7 +1051,13 @@ function pickTerms(g: Gen, spec: TableSpec, rows: readonly object[], exists: boo
     let terms: Term[] = [];
 
     for (let attempt = 0; attempt < 12; attempt++) {
-        terms = generateTerms(g.random, g.data, { table: spec, depth: 0, relations: 0, aliases: [], exists }, g.features);
+        const next = generateTerms(g.random, g.data, { table: spec, depth: 0, relations: 0, aliases: [], exists }, g.features);
+
+        if (g.features.has("empty-list-in-relation") && emptyListInRelation(next)) {
+            continue;
+        }
+
+        terms = next;
 
         if (!terms.length) {
             if (allowNone) {
@@ -1071,6 +1078,27 @@ function pickTerms(g: Gen, spec: TableSpec, rows: readonly object[], exists: boo
 }
 
 /**
+ * Whether a relation filter among the conditions holds an empty list, at any depth.
+ */
+function emptyListInRelation(terms: readonly Term[], inside = false): boolean {
+    return terms.some(({ condition }) => {
+        switch (condition.type) {
+            case "in":
+                return inside && !condition.values.length;
+            case "has":
+                return emptyListInRelation(condition.terms ?? [], true);
+            case "group":
+            case "tap":
+                return emptyListInRelation(condition.terms, inside);
+            case "when":
+                return emptyListInRelation([...condition.terms, ...(condition.otherwise ?? [])], inside);
+            default:
+                return false;
+        }
+    });
+}
+
+/**
  * Whether a row meets conditions, on the current rows.
  */
 function meets(terms: readonly Term[], row: object, spec: TableSpec, ctx: WriteContext): boolean {
@@ -1084,7 +1112,7 @@ function meets(terms: readonly Term[], row: object, spec: TableSpec, ctx: WriteC
 function chainTruth(terms: readonly Term[], filters: readonly PivotFilter[], row: object, spec: TableSpec, ctx: WriteContext): boolean {
     const context = { data: ctx.data, dialect: ctx.dialect, aggregates: new Map() };
     const items: { joiner: "and" | "or"; truth: () => Truth }[] = [
-        ...terms.map((term) => ({ joiner: term.joiner, truth: () => truthOf([{ ...term, joiner: "and" }], row, spec, context) })),
+        ...inline(terms).map((term) => ({ joiner: term.joiner, truth: () => truthOf([{ ...term, joiner: "and" }], row, spec, context) })),
         ...filters.map((filter) => ({ joiner: filter.joiner, truth: () => filter.truth((row as { link: RoleUserRow }).link) }))
     ];
     const runs: (typeof items)[] = [];

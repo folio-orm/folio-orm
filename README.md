@@ -1,5 +1,5 @@
 <p align="center">
-    <img src="docs/public/logo.svg" alt="folio-orm logo" width="120">
+    <img src="https://raw.githubusercontent.com/folio-orm/folio-orm/main/docs/public/logo.svg" alt="folio-orm logo" width="120">
 </p>
 
 <h1 align="center">folio-orm</h1>

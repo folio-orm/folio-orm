@@ -55,8 +55,8 @@ const LEFT_OUT: Record<string, string> = {};
 const LEFT_OUT_ON: Partial<Record<DialectName, Record<string, string>>> = {};
 
 /**
- * The shapes every run leaves out, FOLIO_FUZZ_ALL's included, where the database itself gives the wrong rows: found
- * before the first case, from the database's version.
+ * The shapes every run leaves out, FOLIO_FUZZ_ALL's included, where the database itself gives the wrong rows or
+ * refuses valid SQL: found before the first case, from the database and its version.
  */
 const DATABASE_BUGS: Record<string, string> = {};
 
@@ -82,6 +82,12 @@ beforeAll(async () => {
             DATABASE_BUGS["exists-with-offset"] =
                 `SQLite ${version} applies the wrong offset to a query with a top-level EXISTS (a database bug, #201)`;
         }
+    }
+
+    // seen on 8.0.45
+    if (dialect === "mysql") {
+        DATABASE_BUGS["empty-list-in-relation"] =
+            "MySQL refuses a write (error 1093) when an always-false subquery, as an empty list makes, reads the written table (a database bug, #248)";
     }
 
     const known = process.env.FOLIO_FUZZ_ALL ? [] : [...Object.keys(LEFT_OUT), ...Object.keys(LEFT_OUT_ON[dialect] ?? {})];
