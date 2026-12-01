@@ -1,6 +1,5 @@
 reference/
 node_modules/
-docs/parts/
 docs/api
 docs/.vitepress/dist
 docs/.vitepress/cache
