@@ -437,6 +437,33 @@ describe("decimals", () => {
         expect(await User.where("balance", "0.00").count()).toBe(1);
     });
 
+    it.each(["", " ", "-", "+", ".", "-."])("a value with no digits (%j) is refused however it's written, never saved as zero", async (value) => {
+        const refusal = `"${value.trim()}" is not a decimal number.`;
+        const anna = await User.create({ name: "Anna", email: "anna@example.com", balance: "5.00" });
+        const bella = { name: "Bella", email: "bella@example.com", balance: value };
+
+        expect(() => new User(bella)).toThrow(refusal);
+        expect(() => anna.setAttribute("balance", value)).toThrow(refusal);
+        await expect(User.create(bella)).rejects.toThrow(refusal);
+        await expect(User.query().insert(bella)).rejects.toThrow(refusal);
+        await expect(User.query().upsert([bella], ["email"], ["balance"])).rejects.toThrow(refusal);
+        await expect((async () => (await User.findOrFail(anna.id)).update({ balance: value }))()).rejects.toThrow(refusal);
+        await expect(User.where("id", anna.id).update({ balance: value })).rejects.toThrow(refusal);
+
+        expect((await User.query().get()).map((user) => [user.name, user.balance])).toEqual([["Anna", "5.00"]]);
+    });
+
+    it("a number with no whole part or no decimals, a sign or spaces around it is still a number", async () => {
+        const numbers = { ".5": "0.50", "-.5": "-0.50", "5.": "5.00", "+5": "5.00", "0": "0.00", "-0": "0.00", " 12.5 ": "12.50" };
+
+        for (const [value, kept] of Object.entries(numbers)) {
+            expect(new User({ balance: value }).balance).toBe(kept);
+        }
+
+        expect(new User({ balance: null }).balance).toBeNull();
+        expect(new User({ balance: 0 }).balance).toBe("0.00");
+    });
+
     it("a float() column finds the row it stored 0.1 into, by its single-precision value on MySQL and SQL Server", async () => {
         await Rate.create({ rate: 0.1 });
 

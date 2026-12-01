@@ -389,7 +389,12 @@ function toFloat(value: unknown): number {
 export function toDecimal(value: unknown, scale: number): string {
     const text = typeof value === "number" ? numberToPlain(value) : String(value).trim();
     const match = /^([+-])?(\d*)(?:\.(\d*))?$/.exec(text);
-    if (!match) throw new Error(`"${text}" is not a decimal number.`);
+
+    // a number has a digit before or after its point, so "", "-" and "." are refused, never read as zero
+    if (!match || !(match[2] || match[3])) {
+        throw new Error(`"${text}" is not a decimal number.`);
+    }
+
     const negative = match[1] === "-";
     const whole = match[2] || "0";
     const fraction = match[3] ?? "";
