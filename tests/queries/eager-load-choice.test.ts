@@ -60,6 +60,21 @@ describe("without", () => {
         expect(statements).toHaveLength(2);
     });
 
+    it("drops a relation withWhereHas() loads, and keeps its filter", async () => {
+        await seed();
+
+        const { result, statements } = await sqlOf(() =>
+            User.query()
+                .withWhereHas("posts", (q) => q.where("title", "Third"))
+                .without("posts")
+                .get()
+        );
+
+        expect(result.map((user) => user.name)).toEqual(["Bella"]);
+        expect(loaded(result)).toEqual([[]]);
+        expect(statements).toHaveLength(1);
+    });
+
     it("drops a relation the model always loads", async () => {
         await seed();
 

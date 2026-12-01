@@ -2318,6 +2318,9 @@ export function generateCase(random: Random, data: ApplicationData, features: Fe
     });
     c.tree = withWhereHasNodes(c.filters, c.tree);
 
+    // without() drops a relation however it was asked for, so one that withWhereHas loads too filters but isn't loaded
+    c.tree = c.tree.filter((node) => node.relation !== c.without);
+
     if (random.chance(0.12)) {
         const top = c.tree.flatMap((n) => relationDef(root, n.relation).parentKeys);
         const load = c.load?.tree.flatMap((n) => relationDef(root, n.relation).parentKeys) ?? [];

@@ -131,7 +131,7 @@ jobs:
                 env:
                     ACCEPT_EULA: "Y"
                     MSSQL_PID: Developer
-                    # a throwaway password for the test container, the same one the README's local setup uses
+                    # a throwaway password for the test container, the same one tests/support/db.ts uses
                     MSSQL_SA_PASSWORD: Folio-test-Passw0rd
                 ports: ["1433:1433"]
                 options: >-
