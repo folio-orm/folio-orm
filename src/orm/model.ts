@@ -1585,7 +1585,8 @@ export class Model {
                 checked.add(key);
             }
         }
-        const mutator = (Class.mutators as Record<string, (v: unknown, m: unknown) => unknown>)[key];
+        // most fields have no mutator, whatever the project's noUncheckedIndexedAccess says
+        const mutator = (Class.mutators as Partial<Record<string, (v: unknown, m: unknown) => unknown>>)[key];
         let next = mutator ? mutator(value, this) : value;
         if (cast) next = normalize(cast, next, this, key, this.getAttributes());
         (this as Row)[key] = next;
