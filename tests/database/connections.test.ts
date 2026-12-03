@@ -177,6 +177,62 @@ describe("read replicas", () => {
     });
 });
 
+describe("ping", () => {
+    /**
+     * An in-memory SQLite database, standing in for a server.
+     */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a stand-in server, untyped
+    function standIn(): Kysely<any> {
+        return new Kysely({ dialect: new SqliteDialect({ database: new NodeSqliteDatabase(new DatabaseSync(":memory:")) }) });
+    }
+
+    it("answers true while the database answers, and false once the connection is closed", async () => {
+        expect(await connection().ping()).toBe(true);
+
+        withPool("pinged", { max: 1 });
+        const pinged = connection("pinged");
+
+        expect(await pinged.ping()).toBe(true);
+
+        await pinged.close();
+
+        expect(await pinged.ping()).toBe(false);
+    });
+
+    it.skipIf(!server)("answers false for a database it can't reach", async () => {
+        withPool("unreachable", { max: 1, acquireTimeout: 1000 }, { database: "folio_missing_db" });
+
+        expect(await connection("unreachable").ping()).toBe(false);
+
+        await connection("unreachable").close();
+    });
+
+    it("answers false when a read replica doesn't answer, though the main server does", async () => {
+        const replica = standIn();
+        const replicated = new Connection("pinged_replicas", standIn(), [standIn(), replica]);
+
+        expect(await replicated.ping()).toBe(true);
+
+        await replica.destroy();
+
+        expect(await replicated.ping()).toBe(false);
+
+        await replicated.close();
+    });
+
+    it.skipIf(!server)("runs outside the current transaction, so a transaction that failed doesn't make the server look down", async () => {
+        let answered: boolean | undefined;
+
+        await transaction(async () => {
+            // on Postgres, a failed statement leaves the transaction refusing every query until it ends
+            await sql`select * from folio_missing_table`.execute(connection().current()).catch(() => undefined);
+            answered = await connection().ping();
+        }).catch(() => undefined);
+
+        expect(answered).toBe(true);
+    });
+});
+
 describe("registering and closing connections", () => {
     it("registering a name again leaves the connection it replaced open, to be put back or closed", async () => {
         withPool("replaced", { max: 2 });

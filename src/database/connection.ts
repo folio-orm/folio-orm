@@ -61,6 +61,22 @@ export class Connection {
     }
 
     /**
+     * Whether the database answers, for a health check: true when the main server and every read replica run
+     * `select 1`, false when one of them can't (it's down, can't be reached, or the connection is closed). Each runs on
+     * a connection of its own pool, never in the current transaction, so a transaction that failed doesn't make a
+     * working server look down.
+     */
+    async ping(): Promise<boolean> {
+        try {
+            await Promise.all([this.kysely, ...this.readers].map((kysely) => sql`select 1`.execute(kysely)));
+
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    /**
      * Close the pools: the main server's and the replicas'.
      */
     async close(): Promise<void> {

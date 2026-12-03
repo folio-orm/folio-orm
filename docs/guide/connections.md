@@ -206,6 +206,25 @@ When `inUse` stays near `max`, or `waiting` stays above 0 for long, the pool is 
 transactions before you raise `max`. You may expose these numbers on a health or metrics endpoint to watch them over
 time.
 
+### Checking the Database Answers
+
+A health check usually needs to know whether the database answers at all. The `ping()` method runs `select 1` on the
+main server and on every replica, and returns `true` when all of them answer:
+
+```ts
+import { connection } from "folio-orm";
+
+app.get("/health", async () => {
+    const database = await connection().ping();
+
+    return { database: database ? "up" : "down" };
+});
+```
+
+`ping()` returns `false` instead of throwing when a server is down, can't be reached, or the connection has been closed.
+It takes a connection from each pool, even inside a transaction, so a transaction that failed doesn't make a working
+server look down. A server that can't be reached makes `ping()` wait as long as the pool's `acquireTimeout` allows.
+
 ### Shutting Down
 
 `closeConnections()` closes every pool. Call it when the process stops, after your server has stopped taking requests:
