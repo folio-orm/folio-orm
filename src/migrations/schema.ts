@@ -245,6 +245,8 @@ type ColumnSettings = {
     current: boolean;
     primary: boolean;
     unique: boolean;
+    /** unique(name): the name its unique index or constraint gets, in place of `table_column_unique`. */
+    uniqueName?: string;
     index: boolean;
     unsigned: boolean;
     change: boolean;
@@ -313,10 +315,12 @@ export class TableColumn {
     }
 
     /**
-     * No two rows may hold the same value (a unique index named `table_column_unique`).
+     * No two rows may hold the same value: a unique constraint on Postgres and a unique index elsewhere, named
+     * `table_column_unique` unless given a name.
      */
-    unique(): this {
+    unique(name?: string): this {
         this.settings.unique = true;
+        this.settings.uniqueName = name;
         return this;
     }
 
@@ -693,7 +697,8 @@ export class Blueprint {
     }
 
     /**
-     * A unique index (`table_columns_unique` unless named).
+     * No two rows may hold the same values in these columns: a unique constraint on Postgres and a unique index elsewhere,
+     * named `table_columns_unique` unless given a name.
      */
     unique(columns: string | readonly string[], name?: string): void {
         const list = typeof columns === "string" ? [columns] : [...columns];
@@ -1061,7 +1066,9 @@ export class Schema {
     #columnIndexes(table: string, column: TableColumn): Command[] {
         const s = column.settings;
         const out: Command[] = [];
-        if (s.unique) out.push({ kind: "unique", columns: [s.name], name: indexName(table, [s.name], "unique"), nullable: s.nullable });
+        if (s.unique) {
+            out.push({ kind: "unique", columns: [s.name], name: s.uniqueName ?? indexName(table, [s.name], "unique"), nullable: s.nullable });
+        }
         if (s.index) out.push({ kind: "index", columns: [s.name], name: indexName(table, [s.name], "index") });
         return out;
     }
@@ -1094,8 +1101,14 @@ export class Schema {
                 if (this.dialect === "mssql") await sql`exec sp_rename ${`${table}.${command.from}`}, ${command.to}, 'COLUMN'`.execute(this.kysely);
                 else await schema.alterTable(table).renameColumn(command.from, command.to).execute();
                 return;
-            case "index":
-            case "unique": {
+            case "unique":
+                // Postgres: a constraint, as a hand-written migration makes it there, so dropUnique() drops a constraint
+                if (this.dialect === "postgres") {
+                    await schema.alterTable(table).addUniqueConstraint(command.name, command.columns).execute();
+                    return;
+                }
+            // falls through: elsewhere a unique index
+            case "index": {
                 let query = schema.createIndex(command.name).on(table).columns(command.columns);
                 if (command.kind === "unique") query = query.unique();
                 // a SQL Server unique index allows one null: a nullable unique column leaves its nulls out
@@ -1122,8 +1135,13 @@ export class Schema {
                     .execute();
                 return;
             }
-            case "dropIndex":
-            case "dropUnique": {
+            case "dropUnique":
+                if (this.dialect === "postgres") {
+                    await schema.alterTable(table).dropConstraint(command.name).execute();
+                    return;
+                }
+            // falls through: elsewhere a unique index
+            case "dropIndex": {
                 let query = schema.dropIndex(command.name);
                 if (this.dialect === "mysql" || this.dialect === "mssql") query = query.on(table);
                 await query.execute();

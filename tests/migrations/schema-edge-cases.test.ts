@@ -29,7 +29,8 @@ const TABLES = [
     "availability_slots",
     "slot_groups",
     "customer_notification_preferences",
-    "reserved_words"
+    "reserved_words",
+    "unique_codes"
 ];
 
 beforeEach(async () => {
@@ -394,6 +395,63 @@ describe("changing, renaming and dropping columns", () => {
 });
 
 describe("generated names past the identifier length limits", () => {
+    it("unique() takes the table and column's name, or the one given, on a column or several, and dropUnique() takes either", async () => {
+        await schema().create("unique_codes", (t) => {
+            t.id();
+            t.string("code", 10).unique();
+            t.string("ref", 10).unique("unique_codes_ref_key");
+            t.string("a", 5);
+            t.string("b", 5);
+            t.unique(["a", "b"], "unique_codes_pair_key");
+        });
+        const add = (code: string, ref: string, a: string) => kysely().insertInto("unique_codes").values({ code, ref, a, b: "x" }).execute();
+
+        expect(await indexesOf("unique_codes")).toEqual(
+            expect.arrayContaining([indexName("unique_codes", ["code"], "unique"), "unique_codes_ref_key", "unique_codes_pair_key"])
+        );
+
+        await add("C1", "R1", "A1");
+        await expect(add("C1", "R2", "A2")).rejects.toThrow();
+        await expect(add("C2", "R1", "A2")).rejects.toThrow();
+        await expect(add("C2", "R2", "A1")).rejects.toThrow();
+
+        await schema().table("unique_codes", (t) => {
+            t.dropUnique(["code"]);
+            t.dropUnique("unique_codes_ref_key");
+            t.dropUnique("unique_codes_pair_key");
+        });
+
+        expect(await indexesOf("unique_codes")).not.toEqual(expect.arrayContaining([indexName("unique_codes", ["code"], "unique")]));
+        expect(await indexesOf("unique_codes")).not.toEqual(expect.arrayContaining(["unique_codes_ref_key"]));
+        expect(await indexesOf("unique_codes")).not.toEqual(expect.arrayContaining(["unique_codes_pair_key"]));
+        await add("C1", "R1", "A1");
+    });
+
+    it.runIf(dialect === "postgres")("Postgres: unique() is a unique constraint, as written by hand there, and dropUnique() drops it", async () => {
+        const constraints = async () =>
+            (
+                await sql<{
+                    name: string;
+                }>`select conname as name from pg_constraint where conrelid = 'unique_codes'::regclass and contype = 'u' order by conname`.execute(
+                    kysely()
+                )
+            ).rows.map((r) => r.name);
+
+        await schema().create("unique_codes", (t) => {
+            t.id();
+            t.string("code", 10).unique();
+            t.string("a", 5);
+            t.string("b", 5);
+        });
+        await schema().table("unique_codes", (t) => t.unique(["a", "b"]));
+
+        expect(await constraints()).toEqual(["unique_codes_a_b_unique", "unique_codes_code_unique"]);
+
+        await schema().table("unique_codes", (t) => t.dropUnique(["code"]));
+
+        expect(await constraints()).toEqual(["unique_codes_a_b_unique"]);
+    });
+
     it("a long table with a foreign key, an index and a unique index is created, and its foreign key dropped", async () => {
         const table = "customer_account_statement_delivery_preferences";
         const foreign = "customer_account_statement_delivery_channel_id";

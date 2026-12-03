@@ -266,7 +266,7 @@ table.string("status", 20).default("active").index();
 | `.default(value)` | the database's value when an insert leaves it out (or ``sql`now()` ``) |
 | `.useCurrent()`   | defaults to the current time, for the column's type                    |
 | `.primary()`      | the primary key                                                        |
-| `.unique()`       | a unique index, `accounts_number_unique`                               |
+| `.unique(name?)`  | no two rows share the value, `accounts_number_unique` unless named     |
 | `.index()`        | an index, `accounts_status_index`                                      |
 | `.unsigned()`     | unsigned, on MySQL                                                     |
 
@@ -300,7 +300,7 @@ same way.
 
 ## Indexes and Keys Over Several Columns
 
-To put a primary key, a unique index or an index over several columns, call the method on the table and pass the
+To put a primary key, a unique key or an index over several columns, call the method on the table and pass the
 columns. `table.foreign()` adds a foreign key the same way:
 
 ```ts
@@ -311,7 +311,17 @@ table.foreign("account_id").references("accounts.id").cascadeOnDelete();
 ```
 
 Their names follow the table and the columns, as in `accounts_customer_id_status_index`, `accounts_number_unique` and
-`accounts_customer_id_foreign`. If you would like to choose your own name, pass it as the last argument.
+`accounts_customer_id_foreign`. If you would like to choose your own name, pass it as the last argument, or to a
+column's `unique()`:
+
+```ts
+table.string("number", 10).unique("accounts_number_key");
+table.unique(["customer_id", "type"], "accounts_customer_type_key");
+```
+
+On Postgres a unique key is a unique constraint, `alter table accounts add constraint accounts_number_unique unique
+(number)`, as you would write it by hand. MySQL, SQL Server and SQLite get a unique index of the same name. Either way the
+database refuses a second row with the same value.
 
 A name past 63 characters, the most Postgres keeps, keeps its start and its kind with a short hash of the whole name
 between them, as in `slots_availability_identifier_of_the_location_3f9a1c2e_index`. It fits every database, two long
@@ -342,7 +352,7 @@ that hold the column are dropped and made again as they were.
 
 `dropColumn()` drops one or more columns, with the indexes that hold them, as Postgres and MySQL do themselves (on
 MySQL an index over several columns keeps its other columns). `dropIndex()`, `dropUnique()` and `dropForeign()` drop an index, a unique
-index or a foreign key, and each takes either the name or the columns. `dropTimestamps()`, `dropSoftDeletes()` and
+key or a foreign key, and each takes either the name or the columns. `dropTimestamps()`, `dropSoftDeletes()` and
 `dropMorphs(name)` drop the columns the matching methods added:
 
 ```ts
