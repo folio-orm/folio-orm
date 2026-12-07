@@ -18,6 +18,7 @@ import {
     castToDatabase,
     checkSqliteDecimal,
     isZeroDate,
+    numberToWrite,
     toInteger,
     checkEnum,
     equivalent,
@@ -3738,11 +3739,11 @@ function normalize(cast: Cast, value: unknown, model: object, key: string, attri
             return toBoolean(value);
         case "integer":
         case "int":
-            return toInteger(value);
+            return toInteger(numberToWrite(value, "integer"));
         case "float":
         case "double":
         case "real":
-            return Number(value);
+            return Number(numberToWrite(value, "float"));
         case "string":
             return String(value);
         case "decimal":

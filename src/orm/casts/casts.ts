@@ -270,11 +270,11 @@ export function castToDatabase(cast: Cast, value: unknown, model: object, key: s
             return toBoolean(value);
         case "integer":
         case "int":
-            return toInteger(value);
+            return toInteger(numberToWrite(value, "integer"));
         case "float":
         case "double":
         case "real":
-            return toFloat(value);
+            return toFloat(numberToWrite(value, "float"));
         case "string":
             return String(value);
         case "decimal":
@@ -380,6 +380,26 @@ function toFloat(value: unknown): number {
     if (value === "-Infinity") return -Infinity;
     if (value === "NaN") return NaN;
     return Number(value);
+}
+
+/**
+ * A value set or written through an integer or float cast: text with no number in it ("", " ", "-", "abc") is refused,
+ * where Number() would make a blank 0 and the rest NaN. A value read from the database is taken as the column holds it.
+ */
+export function numberToWrite(value: unknown, kind: "integer" | "float"): unknown {
+    if (typeof value !== "string") return value;
+    const number = Number(value);
+    const blank = value.trim() === "";
+
+    if (kind === "integer" && (blank || !Number.isFinite(number))) {
+        throw new Error(`"${value.trim()}" is not an integer.`);
+    }
+
+    if (kind === "float" && (blank || (Number.isNaN(number) && value !== "NaN"))) {
+        throw new Error(`"${value.trim()}" is not a number.`);
+    }
+
+    return value;
 }
 
 /**

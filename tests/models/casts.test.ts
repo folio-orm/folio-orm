@@ -117,6 +117,15 @@ class Rate extends Model.define("rates", {
     rate: column.float().fillable()
 }) {}
 
+/** A tally whose numbers get their type from `casts` alone: units as "integer", ratio as "float". */
+class Tally extends Model.define("tallies", {
+    id: column.id(),
+    units: column.integer().nullable().fillable(),
+    ratio: column.float().nullable().fillable()
+}) {
+    static override casts = { units: "integer", ratio: "float" } as const;
+}
+
 /** A task whose state is an enum with a space and apostrophes in its values. */
 class Task extends Model.define("tasks", {
     id: column.id(),
@@ -188,6 +197,14 @@ useOwnTables(["notes", "big_parents", "big_children", "coupons", "ledger_lines",
     await schema().create("tasks", (t) => {
         t.id();
         t.enum("state", ["on hold", "it's done", "o'clock's"]);
+    });
+});
+
+useOwnTables(["tallies"], async () => {
+    await schema().create("tallies", (t) => {
+        t.id();
+        t.integer("units").nullable();
+        t.double("ratio").nullable();
     });
 });
 
@@ -478,6 +495,47 @@ describe("decimals", () => {
 
         // SQL Server's driver reads the float32 as it is; MySQL sends it as the text 0.1
         expect((await Rate.query().firstOrFail()).rate).toBe(dialect === "mssql" ? Math.fround(0.1) : 0.1);
+    });
+});
+
+describe("integer and float casts", () => {
+    it.each(["", " ", "-", "abc"])("a value with no number in it (%j) is refused, never saved as 0", async (value) => {
+        const kept = await Tally.create({ units: 5, ratio: 1.5 });
+        const refusals = { units: `"${value.trim()}" is not an integer.`, ratio: `"${value.trim()}" is not a number.` };
+
+        for (const [key, refusal] of Object.entries(refusals)) {
+            const bad = { [key]: value };
+
+            expect(() => new Tally(bad)).toThrow(refusal);
+            expect(() => kept.setAttribute(key, value)).toThrow(refusal);
+            await expect(Tally.create(bad)).rejects.toThrow(refusal);
+            await expect(Tally.query().insert(bad)).rejects.toThrow(refusal);
+            await expect((async () => (await Tally.findOrFail(kept.id)).update(bad))()).rejects.toThrow(refusal);
+            await expect(Tally.where("id", kept.id).update(bad)).rejects.toThrow(refusal);
+        }
+
+        expect((await Tally.query().get()).map((tally) => [tally.units, tally.ratio])).toEqual([[5, 1.5]]);
+    });
+
+    it("numbers, numeric text with a sign or spaces, and the float spellings still work", async () => {
+        const units = { "7": 7, " -3 ": -3, "+4": 4, "0": 0 };
+
+        for (const [value, kept] of Object.entries(units)) {
+            expect(new Tally({ units: value }).units).toBe(kept);
+        }
+
+        expect(new Tally({ units: 7.9 }).units).toBe(7);
+        expect(new Tally({ units: null }).units).toBeNull();
+
+        const ratios = { "1.5": 1.5, " -2 ": -2, ".5": 0.5, Infinity: Infinity, "-Infinity": -Infinity };
+
+        for (const [value, kept] of Object.entries(ratios)) {
+            expect(new Tally({ ratio: value }).ratio).toBe(kept);
+        }
+
+        expect(new Tally({ ratio: "NaN" }).ratio).toBeNaN();
+        expect(new Tally({ ratio: 0 }).ratio).toBe(0);
+        expect(new Tally({ ratio: null }).ratio).toBeNull();
     });
 });
 
