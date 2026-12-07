@@ -146,6 +146,57 @@ describe("primary() in schema.table()", () => {
     });
 });
 
+describe("a new column's primary() in schema.table()", () => {
+    it.skipIf(dialect === "sqlite")("makes the column the table's primary key", async () => {
+        await schema().create("chg_notes", (table) => {
+            table.string("title");
+        });
+
+        await schema().table("chg_notes", (table) => {
+            table.uuid("id").primary();
+        });
+
+        expect(await primaryKeyColumns("chg_notes")).toEqual(["id"]);
+        const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        await kysely().insertInto("chg_notes").values({ id, title: "One" }).execute();
+        await expect(kysely().insertInto("chg_notes").values({ id, title: "Again" }).execute()).rejects.toThrow();
+    });
+
+    it.skipIf(dialect === "sqlite")("makes an increments() column the primary key, numbering the rows already there", async () => {
+        await schema().create("chg_notes", (table) => {
+            table.string("title");
+        });
+        await kysely()
+            .insertInto("chg_notes")
+            .values([{ title: "One" }, { title: "Two" }])
+            .execute();
+
+        await schema().table("chg_notes", (table) => {
+            table.increments("id");
+        });
+
+        expect(await primaryKeyColumns("chg_notes")).toEqual(["id"]);
+        await kysely().insertInto("chg_notes").values({ title: "Three" }).execute();
+        const rows = await kysely().selectFrom("chg_notes").select(["id", "title"]).orderBy("id").execute();
+        expect(rows.map((row) => row.title)).toEqual(["One", "Two", "Three"]);
+        expect(new Set(rows.map((row) => Number(row.id))).size).toBe(3);
+    });
+
+    it.runIf(dialect === "sqlite")("is refused on SQLite before anything changes, naming the column", async () => {
+        await schema().create("chg_notes", (table) => {
+            table.string("title");
+        });
+
+        await expect(
+            schema().table("chg_notes", (table) => {
+                table.string("summary").nullable();
+                table.uuid("id").primary();
+            })
+        ).rejects.toThrow("SQLite can't add a primary key to an existing table; create the table with it (the column [id]).");
+        expect(await columnsOf("chg_notes")).toEqual(["title"]);
+    });
+});
+
 describe("dropPrimary() in schema.table()", () => {
     /**
      * chg_notes with a code and a line, and the primary key the closure gives it.

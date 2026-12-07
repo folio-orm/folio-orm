@@ -828,7 +828,7 @@ export class Schema {
         for (const command of blueprint.commands) {
             if (command.kind === "column") {
                 const column = command.column;
-                query = query.addColumn(column.settings.name, sql.raw(sqlType(this.dialect, column)), (c) => this.#define(c, column, true));
+                query = query.addColumn(column.settings.name, sql.raw(sqlType(this.dialect, column)), (c) => this.#define(c, column, "created"));
                 after.push(...this.#columnIndexes(table, column));
             } else if (command.kind === "primary") query = query.addPrimaryKeyConstraint(command.name, command.columns as never);
             else if (command.kind === "foreign") {
@@ -848,6 +848,17 @@ export class Schema {
     async table(table: string, build: (table: Blueprint) => void): Promise<void> {
         const blueprint = new Blueprint(table);
         build(blueprint);
+
+        // SQLite can't add a column that is a primary key: refused before anything changes, not added without its key
+        if (this.dialect === "sqlite") {
+            const keyed = blueprint.commands.find((c) => c.kind === "column" && c.column.settings.primary && !c.column.settings.change);
+            if (keyed?.kind === "column") {
+                throw new Error(
+                    `SQLite can't add a primary key to an existing table; create the table with it (the column [${keyed.column.settings.name}]).`
+                );
+            }
+        }
+
         const deferred: Command[] = [];
         const inline = new Set<ForeignKey>();
         for (const command of blueprint.commands) {
@@ -1035,13 +1046,14 @@ export class Schema {
     }
 
     /**
-     * A column's definition: NOT NULL unless nullable, its default, its primary key, an enum's check.
+     * A column's definition: NOT NULL unless nullable, its default, its primary key, an enum's check. A column made in
+     * create() or added in table() is a primary key when it says so; a changed one keeps the key it has.
      */
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Kysely's column builder
-    #define(c: any, column: TableColumn, creating: boolean): any {
+    #define(c: any, column: TableColumn, made: "created" | "added" | "changed"): any {
         const s = column.settings;
         let built = c;
-        if (s.primary && creating) {
+        if (s.primary && made !== "changed") {
             built = built.primaryKey();
             if (s.type === "increments" || s.type === "bigIncrements") {
                 if (this.dialect === "mssql") built = built.identity();
@@ -1213,7 +1225,7 @@ export class Schema {
         await this.kysely.schema
             .alterTable(table)
             .addColumn(column.settings.name, sql.raw(sqlType(this.dialect, column)), (c) => {
-                let built = this.#define(c, column, false);
+                let built = this.#define(c, column, "added");
 
                 if (key) {
                     built = this.#withActions(built.references(`${key.targetTable}.${key.targetColumns[0]}`), key);
@@ -1383,7 +1395,7 @@ export class Schema {
         if (this.dialect === "mysql") {
             await this.kysely.schema
                 .alterTable(table)
-                .modifyColumn(s.name, type, (c) => this.#define(c, column, false))
+                .modifyColumn(s.name, type, (c) => this.#define(c, column, "changed"))
                 .execute();
             return;
         }
