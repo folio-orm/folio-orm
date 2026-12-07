@@ -1,6 +1,6 @@
 {
     "name": "folio-orm",
-    "version": "0.0.1",
+    "version": "1.0.0",
     "type": "module",
     "description": "Active Record models for TypeScript on Postgres, MySQL, SQL Server and SQLite.",
     "homepage": "https://github.com/folio-orm/folio-orm#readme",
