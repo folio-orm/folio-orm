@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { useDatabase } from "#tests/support/db";
 import { Country, Post, User } from "#tests/support/models";
+import { sqlOf } from "#tests/support/sql";
 
 useDatabase();
 
@@ -62,6 +63,38 @@ describe("withMin", () => {
             [7, 7],
             [null, null]
         ]);
+    });
+
+    it("refuses a JSON path before any query, as min() does, in withMin, withMax, withSum, withAvg, withAggregate and loadMin", async () => {
+        await seed();
+        const countries = await Country.query().get();
+
+        const { statements } = await sqlOf(async () => {
+            for (const [fn, read] of [
+                ["withMin", () => Country.query().withMin("users", "settings->score").get()],
+                ["withMax", () => Country.query().withMax("users as highest", "settings->score").get()],
+                [
+                    "withSum",
+                    () =>
+                        Country.query()
+                            .withSum({ users: (q) => q.where("votes", ">", 0) }, "settings->score")
+                            .get()
+                ],
+                ["withAvg", () => Country.query().withAvg("users", "settings->score").get()],
+                ["withAggregate", () => Country.query().withAggregate("users", "settings->score", "max").get()],
+                ["loadMin", () => countries.loadMin("users", "settings->score")],
+                ["loadSum", () => countries[0]!.loadSum("users", "settings->score")]
+            ] as const) {
+                // the with… methods refuse as they're called, the load… methods when they run
+                await expect(async () => read()).rejects.toThrow(
+                    new RegExp(
+                        `^${fn}\\(\\) takes a column, not the JSON path \\[settings->score\\]: write the aggregate as a subquery with selectRaw\\(\\)`
+                    )
+                );
+            }
+        });
+
+        expect(statements).toEqual([]);
     });
 
     it("reads a time column as a Date", async () => {

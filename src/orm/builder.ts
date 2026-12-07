@@ -2155,7 +2155,7 @@ export class Builder<C extends ModelClass = ModelClass> {
     withCount(...relations: string[]): this;
     withCount(relations: Record<string, RelationClosure>): this;
     withCount(...args: unknown[]): this {
-        return this.#aggregate(args, null, "count");
+        return this.#aggregate(args, null, "count", "withCount");
     }
 
     /**
@@ -2163,7 +2163,7 @@ export class Builder<C extends ModelClass = ModelClass> {
      * database (a decimal column's sum is its exact text at the column's scale), null for a row with no related rows.
      */
     withSum(relation: string | Record<string, RelationClosure>, column: string): this {
-        return this.#aggregate([relation], column, "sum") as never;
+        return this.#aggregate([relation], column, "sum", "withSum") as never;
     }
 
     /**
@@ -2171,21 +2171,21 @@ export class Builder<C extends ModelClass = ModelClass> {
      * no related rows.
      */
     withAvg(relation: string | Record<string, RelationClosure>, column: string): this {
-        return this.#aggregate([relation], column, "avg") as never;
+        return this.#aggregate([relation], column, "avg", "withAvg") as never;
     }
 
     /**
      * The smallest value of a relation's column onto the rows: `posts_min_votes`.
      */
     withMin(relation: string | Record<string, RelationClosure>, column: string): this {
-        return this.#aggregate([relation], column, "min") as never;
+        return this.#aggregate([relation], column, "min", "withMin") as never;
     }
 
     /**
      * The largest value of a relation's column onto the rows: `posts_max_votes`.
      */
     withMax(relation: string | Record<string, RelationClosure>, column: string): this {
-        return this.#aggregate([relation], column, "max") as never;
+        return this.#aggregate([relation], column, "max", "withMax") as never;
     }
 
     /**
@@ -2194,7 +2194,7 @@ export class Builder<C extends ModelClass = ModelClass> {
     withExists(...relations: string[]): this;
     withExists(relations: Record<string, RelationClosure>): this;
     withExists(...relations: unknown[]): this {
-        return this.#aggregate(relations, null, "exists") as never;
+        return this.#aggregate(relations, null, "exists", "withExists") as never;
     }
 
     /**
@@ -2202,7 +2202,7 @@ export class Builder<C extends ModelClass = ModelClass> {
      * of a column too, `withAggregate("posts", "votes", "count")` → `posts_count_votes`.
      */
     withAggregate(relation: string, column: string, fn: "count" | "sum" | "avg" | "min" | "max"): this {
-        return this.#aggregate([relation], column, fn) as never;
+        return this.#aggregate([relation], column, fn, "withAggregate") as never;
     }
 
     /**
@@ -4625,7 +4625,8 @@ export class Builder<C extends ModelClass = ModelClass> {
     /**
      * withCount / withSum / … with any of their argument forms.
      */
-    #aggregate(args: unknown[], column: string | null, fn: AggregateSpec["fn"]): this {
+    #aggregate(args: unknown[], column: string | null, fn: AggregateSpec["fn"], method: string): this {
+        refuseJsonPath(method, column, true);
         const specs: { relation: string; constraint: ((q: never) => unknown) | null }[] = [];
         for (const arg of args.flat()) {
             if (typeof arg === "string") specs.push({ relation: arg, constraint: null });
@@ -5106,12 +5107,7 @@ export class Builder<C extends ModelClass = ModelClass> {
      * order when it's paged, so the aggregate reads the rows the page picks.
      */
     async #aggregateValue(fn: "count" | "sum" | "avg" | "min" | "max", column: string): Promise<unknown> {
-        // the value at a path has no one type on every database (text, JSON or a number), so the aggregate is yours to say
-        if (column.includes("->")) {
-            throw new Error(
-                `${fn}() takes a column, not the JSON path [${column}]: write the aggregate with selectRaw(), the value at the path cast to the type you mean.`
-            );
-        }
+        refuseJsonPath(fn, column, false);
 
         const q = this.#forExecution();
         const kysely = q.#kysely(true);
@@ -5889,6 +5885,19 @@ function joined(conditions: Bool[], word: "and" | "or"): Bool {
     }
 
     return sql.join(conditions, word === "and" ? sql` and ` : sql` or `) as Bool;
+}
+
+/**
+ * Refuse a JSON path where an aggregate takes a column (min(), withMin(), loadMin() …): the value at a path has no one
+ * type on every database (text, JSON or a number), so the aggregate is yours to say. A relation's (`ofRelation`) is
+ * written as a subquery.
+ */
+export function refuseJsonPath(method: string, column: string | null, ofRelation: boolean): void {
+    if (column?.includes("->")) {
+        throw new Error(
+            `${method}() takes a column, not the JSON path [${column}]: write the aggregate ${ofRelation ? "as a subquery " : ""}with selectRaw(), the value at the path cast to the type you mean.`
+        );
+    }
 }
 
 /**

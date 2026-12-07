@@ -1,5 +1,14 @@
 import { sql, type Expression } from "kysely";
-import { countSubquery, parseWith, relationHooks, type AggregateSelect, type AnyBuilder, type Builder, type EagerSpec } from "#src/orm/builder";
+import {
+    countSubquery,
+    parseWith,
+    refuseJsonPath,
+    relationHooks,
+    type AggregateSelect,
+    type AnyBuilder,
+    type Builder,
+    type EagerSpec
+} from "#src/orm/builder";
 import { Collection, eager as collectionHooks } from "#src/orm/collection";
 import type { AggregateFn } from "#src/orm/relations/types";
 import { keyBatches, keysOf, requireRead, type AnyModel, type ModelStatic, type Relation } from "#src/orm/relations/relation";
@@ -217,10 +226,13 @@ export async function eagerLoad(models: AnyModel[], paths: unknown[], missingOnl
  * subqueries, the results set as attributes.
  */
 export async function loadAggregate(models: AnyModel[], relations: unknown[], column: string | null, fn: AggregateFn): Promise<void> {
+    refuseJsonPath(`load${fn[0]!.toUpperCase()}${fn.slice(1)}`, column, true);
+
     for (const [Class, group] of byClass(models)) {
         const keyName = Class.primaryKey as string;
         const results = new Map<string, AnyModel>();
         requireRead(group, keyName, relations.map(String).join(", "));
+
         for (const keys of keyBatches(keysOf(group, keyName), Class.hasIntegerKey())) {
             const query = (group[0].newModelQuery() as AnyBuilder).whereKey(keys).select(group[0].qualifyColumn(keyName) as never);
             if (fn === "count") query.withCount(...(relations as never[]));
@@ -228,6 +240,7 @@ export async function loadAggregate(models: AnyModel[], relations: unknown[], co
             else for (const relation of relations) query.withAggregate(relation as never, column!, fn);
             for (const model of await query.get()) results.set(String((model as AnyModel).getKey()), model as AnyModel);
         }
+
         for (const model of group) {
             const result = results.get(String(model.getKey()));
             if (!result) continue;
