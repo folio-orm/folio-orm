@@ -6,6 +6,12 @@ import { sql, type Kysely } from "kysely";
 import { connection as getConnection, transaction, type Connection } from "#src/database/connection";
 import { Schema } from "#src/migrations/schema";
 
+/**
+ * How long a run holding the lock waits for a second connection of a pool whose size folio can't read (a connection
+ * registered as a Kysely instance), in ms. Not exported by the package: the tests shorten it.
+ */
+export const lockTimeouts = { secondConnection: 10_000 };
+
 /*
  * Running migrations: the files of one folder, in the order of the timestamps that start their names, each in its own
  * transaction together with its row in the migrations table. A run's migrations share a batch number, so a rollback
@@ -240,8 +246,13 @@ export class Migrator {
                 table.integer("batch");
             });
         } else if (!(await schema.hasColumn(this.table, "batch"))) {
+            // NOT NULL in the end, as in a table made here: SQLite can't change a column, so there it comes NOT NULL
+            // with a 0 that the batches below replace; elsewhere it's made NOT NULL once every record has its batch
+            const sqlite = conn.grammar.dialect === "sqlite";
+
             await schema.table(this.table, (table) => {
-                table.integer("batch").nullable();
+                if (sqlite) table.integer("batch").default(0);
+                else table.integer("batch").nullable();
             });
             const rows = await conn.kysely.selectFrom(this.table).select("name").execute();
             const names = rows.map((row) => row.name as string).sort((a, b) => order(a).localeCompare(order(b)) || a.localeCompare(b));
@@ -251,6 +262,12 @@ export class Migrator {
                     .set({ batch: i + 1 })
                     .where("name", "=", name)
                     .execute();
+            }
+
+            if (!sqlite) {
+                await schema.table(this.table, (table) => {
+                    table.integer("batch").change();
+                });
             }
         }
         this.#ready = true;
@@ -307,12 +324,39 @@ export class Migrator {
             await takeLock(db, dialect, name);
 
             try {
+                // a Kysely instance's pool has no size folio can read, so it's asked for the second connection instead
+                if (!conn.stats().length) await this.#secondConnection(conn);
+
                 return await fn();
             } finally {
                 // a failed release means a broken connection, whose end releases the lock
                 await releaseLock(db, dialect, name).catch(() => undefined);
             }
         });
+    }
+
+    /**
+     * While the lock holds one connection, check that the pool gives a second, which the migrations run on: a pool of
+     * one would otherwise wait for it without end, or fail with the pool's own timeout and no word of why.
+     */
+    async #secondConnection(conn: Connection): Promise<void> {
+        const wait = lockTimeouts.secondConnection;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+
+        // a wait cut short leaves the query in the pool's queue: it runs once the lock lets go of its connection
+        const failure = await Promise.race([
+            sql`select 1`.execute(conn.kysely).then(
+                () => null,
+                (error: unknown) => (error instanceof Error ? error.message : String(error))
+            ),
+            new Promise<string>((resolve) => (timer = setTimeout(() => resolve(`none came within ${wait} ms`), wait)))
+        ]).finally(() => clearTimeout(timer));
+
+        if (failure !== null) {
+            throw new Error(
+                `Migrations hold one connection of [${conn.name}] for their lock while they run on another, and its pool gave no second one (${failure}): if the pool's max is 1, raise it to 2 or more.`
+            );
+        }
     }
 
     /**
